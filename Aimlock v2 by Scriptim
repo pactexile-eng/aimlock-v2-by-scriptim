@@ -1,0 +1,62 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local mouse = player:GetMouse()
+
+local aim = false
+
+-- ===== Toggle Key (E) =====
+game:GetService("UserInputService").InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.E then
+		aim = not aim
+	end
+end)
+
+-- ===== Smart Targeting =====
+-- Balances screen distance + world distance (so close players are preferred)
+local function getBestTarget()
+	local best = nil
+	local bestScore = math.huge
+
+	for _, plr in pairs(Players:GetPlayers()) do
+		if plr ~= player and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			
+			local hrp = plr.Character.HumanoidRootPart
+			local pos, onScreen = camera:WorldToViewportPoint(hrp.Position)
+
+			if onScreen then
+				local screenDist = (Vector2.new(pos.X, pos.Y) - Vector2.new(mouse.X, mouse.Y)).Magnitude
+				local worldDist = (hrp.Position - camera.CFrame.Position).Magnitude
+				
+				-- 🔥 Key fix: weight both distances
+				local score = screenDist + (worldDist * 0.15)
+
+				if score < bestScore then
+					bestScore = score
+					best = plr
+				end
+			end
+		end
+	end
+
+	return best
+end
+
+-- ===== Smooth Camera Lock =====
+RunService.RenderStepped:Connect(function()
+	if not aim then return end
+	
+	local target = getBestTarget()
+	if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+		local targetPos = target.Character.HumanoidRootPart.Position
+		
+		-- Smooth follow instead of snapping
+		local current = camera.CFrame
+		local goal = CFrame.new(current.Position, targetPos)
+		
+		camera.CFrame = current:Lerp(goal, 0.15)
+	end
+end)
